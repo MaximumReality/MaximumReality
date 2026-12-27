@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Room by Room</title>
+<meta name="description" content="One room a day, and Sunday off.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Room by Room">
+<meta name="theme-color" content="#d7e6ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e2028" media="(prefers-color-scheme: dark)">
+<style>
+:root{--sky:#d7e6ec;--panel:#f7fafb;--ink:#15323c;--soft:#4b6771;--line:#c3d5dc;
+  --wall:#2a5a6a;--room:#1c4352;--roomtext:#dcebf0;--lit:#ffd15c;--littext:#3a2900;
+  --roof:#b0432d;--accent:#a63d28;--ok:#1f7a5a;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--sky:#0e2028;--panel:#17303a;--ink:#e6f0f3;--soft:#a3bcc5;
+  --line:#2f4d59;--wall:#386a7b;--room:#1c4352;--accent:#ff9a80;--ok:#5fc9a0}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--sky);color:var(--ink);
+  font:17px/1.4 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 96px)}
+main{max-width:480px;margin:0 auto}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.date{margin:0 0 14px;font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.01em}
+
+/* The house: one room per day, Sunday is the roof */
+.house{margin-bottom:26px}
+.roof{display:block;width:100%;height:78px;border:0;padding:28px 0 0;background:var(--roof);color:#fff;
+  clip-path:polygon(50% 0,100% 100%,0 100%);font-size:14px;line-height:1.2}
+.roof b{display:block;font-size:15px}
+.roof.sel b{text-decoration:underline;text-underline-offset:3px}
+.walls{background:var(--wall);margin:0 12px;padding:8px;display:grid;grid-template-columns:repeat(3,1fr);
+  gap:8px;border-radius:0 0 10px 10px}
+.room{border:0;border-radius:6px;background:var(--room);color:var(--roomtext);min-height:92px;padding:9px 4px 8px;
+  display:flex;flex-direction:column;align-items:center;gap:1px;font-size:14px;line-height:1.2;min-width:0}
+.room b{font-size:14px;overflow-wrap:anywhere}
+.room small{font-size:13px;margin-top:auto;min-height:16px}
+.pane{width:22px;height:22px;border-radius:3px;margin-bottom:4px;border:2px solid currentColor;opacity:.55;
+  background:linear-gradient(currentColor,currentColor) center/2px 100% no-repeat,
+             linear-gradient(currentColor,currentColor) center/100% 2px no-repeat}
+.room.lit{background:var(--lit);color:var(--littext)}
+.room.lit .pane{opacity:.8}
+.room.sel{box-shadow:0 0 0 3px #fff}
+
+section{background:var(--panel);border-radius:16px;padding:16px;margin-bottom:14px}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+h2{margin:0;font-size:21px;line-height:1.2;overflow-wrap:anywhere}
+h3{margin:14px 0 0;font-size:16px}
+.note{margin:3px 0 0;color:var(--soft);font-size:15px}
+.link{border:0;background:none;color:var(--accent);font-weight:600;font-size:16px;min-height:44px;padding:0 4px;
+  margin:-10px -4px -8px 0;flex:none}
+.back{margin:0 0 6px}
+ul{list-style:none;margin:8px 0 0;padding:0}
+li{border-top:1px solid var(--line);display:flex;align-items:center}
+li:first-child{border-top:0}
+li label{flex:1;display:flex;align-items:center;gap:13px;min-height:52px;padding:7px 0;cursor:pointer;min-width:0}
+li span{overflow-wrap:anywhere}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:28px;height:28px;margin:0;
+  border:2px solid var(--soft);border-radius:8px;display:grid;place-items:center}
+input[type=checkbox]:checked{background:var(--ok);border-color:var(--ok)}
+input[type=checkbox]:checked::after{content:"";width:7px;height:13px;margin-top:-3px;border:solid var(--panel);
+  border-width:0 3px 3px 0;transform:rotate(45deg)}
+input:checked+span{color:var(--soft);text-decoration:line-through}
+li .link{margin:0;font-size:15px}
+.edit{gap:8px;padding:5px 0;border:0}
+.text{flex:1;width:100%;min-width:0;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);
+  border-radius:10px;background:var(--sky)}
+.field{display:block;margin-top:12px;color:var(--soft);font-size:15px}
+.field .text{margin-top:4px;color:var(--ink);font-size:17px}
+form{display:flex;gap:8px;margin-top:8px}
+.btn{border:0;border-radius:10px;min-height:46px;padding:0 18px;background:var(--wall);color:#fff;font-weight:600}
+.tip{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.tip p{margin:0;font-size:15px}
+.foot{color:var(--soft);font-size:14px;text-align:center;margin:18px 0 0}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);max-width:480px;
+  margin:0 auto;background:#15323c;color:#fff;border-radius:12px;padding:4px 8px 4px 16px;display:flex;
+  align-items:center;justify-content:space-between;gap:12px;box-shadow:0 4px 18px #0005}
+#toast .link{color:var(--lit);margin:0;padding:0 10px}
+@media (max-width:360px){.walls{margin:0 4px;padding:6px;gap:6px}.room b{font-size:13px}}
+@media (prefers-reduced-motion:no-preference){.room{transition:background-color .35s,color .35s}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="toast" role="status" hidden></div>
+<script>
+/* ===== STARTING LISTS: change these before sharing, or edit them in the app ===== */
+const ROOMS = {
+  1: ["Kitchen",        ["Wipe the counters and stove", "Clean the sink", "Wipe down the appliances", "Toss old food from the fridge", "Sweep and mop"]],
+  2: ["Living room",    ["Straighten up the clutter", "Clean the couch and cushions", "Clean the doorway", "Vacuum"]],
+  3: ["Bathrooms",      ["Clean the sinks", "Clean the mirrors", "Clean the toilets", "Scrub the tub and shower", "Clean the floors"]],
+  4: ["Bedrooms",       ["Change the sheets", "Clear the clutter", "Dust and wipe surfaces", "Vacuum"]],
+  5: ["Girls' rooms",   ["Pick up toys and clutter", "Put clothes away", "Dust and wipe surfaces", "Vacuum"]],
+  6: ["Under it all",   ["Move the furniture and vacuum under it", "Vacuum under the beds"]]
+};
+const EVERY_DAY    = ["Cooking", "Dishes"];            // includes Sunday
+const NOT_SUNDAY   = ["Quick clutter pickup"];         // Monday to Saturday
+/* ================================================================================ */
+
+const KEY = "room-by-room-v1";
+const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+
+/* Dates are kept as local YYYY-MM-DD text, so the day changes at her midnight. */
+const iso = d => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+const parse = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d, 12); };
+const plus = (s,n) => { const d = parse(s); d.setDate(d.getDate()+n); return iso(d); };
+const dow = s => parse(s).getDay();
+const today = () => iso(new Date());
+
+const task = name => ({ id: "t" + Math.random().toString(36).slice(2,10), name, since: today(), last: "", prev: "" });
+function fresh(){
+  const s = { rooms:{}, every: EVERY_DAY.map(task), notSun: NOT_SUNDAY.map(task), tipOff:false };
+  for (const w in ROOMS) s.rooms[w] = { name: ROOMS[w][0], tasks: ROOMS[w][1].map(task) };
+  return s;
+}
+let S, canSave = true;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
+if (!S || !S.rooms) S = fresh();
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); canSave = true; } catch(e) { canSave = false; } }
+save();
+
+let now = today(), sel = dow(now), editing = null, undoState = null, timer;
+
+const monday = () => plus(now, -((dow(now)+6)%7));
+const dateThisWeek = w => plus(monday(), (w+6)%7);
+const lists = () => [...Object.values(S.rooms).map(r => r.tasks), S.every, S.notSun];
+const find = id => lists().flat().find(t => t.id === id);
+
+/* Carry-over: a task is waiting if it hasn't been done since the last day it was due.
+   Worked out fresh each time, so it's right even if the app wasn't opened for days,
+   and the same task never piles up twice. */
+function waiting(){
+  const out = [];
+  for (let ago = 1; ago <= 6; ago++){
+    const due = plus(now, -ago), w = dow(due);
+    if (!S.rooms[w]) continue;
+    const tasks = S.rooms[w].tasks.filter(t => t.since <= due && (t.last < due || (t.last === now && !t.skipped)));
+    if (tasks.length) out.push({ w, name: S.rooms[w].name, tasks });
+  }
+  return out;
+}
+
+function roomState(w){
+  const d = dateThisWeek(w), mine = S.rooms[w].tasks.filter(t => t.since <= d || t.last >= d);
+  const left = mine.filter(t => t.last < d).length;
+  if (mine.length && !left) return { lit:true, text:"Done" };
+  if (d === now) return { text:"Today" };
+  if (d < now && left) return { text: left + " left" };
+  return { text:"" };
+}
+
+const row = (t, checked, due, extra="") =>
+  `<li><label><input type="checkbox" id="${t.id}" data-due="${due}" ${checked?"checked":""}><span>${esc(t.name)}</span></label>${extra}</li>`;
+
+function editor(key, tasks, roomName){
+  return (roomName !== undefined ? `<label class="field">Room name<input class="text" data-room="${key}" value="${esc(roomName)}" maxlength="30"></label>` : "") +
+    `<ul>${tasks.map(t => `<li class="edit"><input class="text" data-name="${t.id}" value="${esc(t.name)}" aria-label="Task name" maxlength="80">
+      <button class="link" data-remove="${t.id}" aria-label="Remove ${esc(t.name)}">Remove</button></li>`).join("")}</ul>
+    <form data-add="${key}"><input class="text" id="new-${key}" placeholder="Add a task" aria-label="Add a task" maxlength="80" enterkeyhint="done"><button class="btn">Add</button></form>`;
+}
+const editBtn = key => `<button class="link" data-edit="${key}" aria-label="${editing===key?"Done editing":"Edit this list"}">${editing===key?"Done":"Edit"}</button>`;
+
+function roomCard(w){
+  const r = S.rooms[w], d = dateThisWeek(w), left = r.tasks.filter(t => t.last < d).length;
+  const started = r.tasks.some(t => t.since <= d);
+  let note;
+  if (!r.tasks.length) note = "Nothing on this list yet.";
+  else if (!left) note = d === now ? "All done. That's the room for today." : "All done.";
+  else if (d === now) note = left === 1 ? "One thing left." : left + " things. Any order is fine.";
+  else if (d > now) note = `Coming up ${DAYS[w]}. You can check things off early.`;
+  else note = started ? "Whatever's left is on today's screen too." : `This one starts next ${DAYS[w]}.`;
+  return `<section><div class="head"><div><h2>${esc(r.name)}</h2><p class="note">${note}</p></div>${editBtn("r"+w)}</div>` +
+    (editing === "r"+w ? editor("r"+w, r.tasks, r.name) : `<ul>${r.tasks.map(t => row(t, t.last >= d, d)).join("")}</ul>`) + `</section>`;
+}
+
+function dailyCard(){
+  const sun = dow(now) === 0, list = sun ? S.every : [...S.every, ...S.notSun];
+  const body = editing === "daily"
+    ? `<h3>Every day, even Sunday</h3>${editor("every", S.every)}<h3>Monday to Saturday</h3>${editor("notSun", S.notSun)}`
+    : `<ul>${list.map(t => row(t, t.last === now, now)).join("")}</ul>`;
+  return `<section><div class="head"><div><h2>Everyday things</h2><p class="note">These start over each morning.</p></div>${editBtn("daily")}</div>${body}</section>`;
+}
+
+function waitingCard(){
+  const w = waiting(); if (!w.length) return "";
+  const n = w.flatMap(g => g.tasks).filter(t => t.last !== now).length;
+  if (dow(now) === 0) return n ? `<section><h2>Waiting for Monday</h2><p class="note">${n} ${n===1?"thing":"things"} from this week will be here tomorrow. Not today.</p></section>` : "";
+  return `<section><div class="head"><div><h2>Carried over</h2><p class="note">${n ? "Do these when you have time." : "All caught up."}</p></div>
+    ${n ? `<button class="link" data-skipall>Skip all</button>` : ""}</div>` +
+    w.map(g => `<h3>${esc(g.name)}, from ${DAYS[g.w]}</h3><ul>${g.tasks.map(t => row(t, t.last === now, "",
+      t.last === now ? "" : `<button class="link" data-skip="${t.id}" aria-label="Skip ${esc(t.name)} until next week">Skip</button>`)).join("")}</ul>`).join("") + `</section>`;
+}
+
+function tip(){
+  if (S.tipOff || navigator.standalone || matchMedia("(display-mode: standalone)").matches) return "";
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return `<section class="tip"><p>${ios
+    ? "<b>Put this on your home screen first.</b> Tap Share, then Add to Home Screen, and open it from there. Checkmarks made here in the browser won't move over."
+    : "<b>Put this on your home screen.</b> Open the browser menu and choose Install app or Add to Home screen."}</p><button class="link" data-tip>Hide</button></section>`;
+}
+
+function render(){
+  const focus = document.activeElement && document.activeElement.id, isToday = sel === dow(now);
+  const roomBtn = w => { const s = roomState(w);
+    return `<button class="room ${s.lit?"lit":""} ${sel===w?"sel":""}" id="room${w}" data-day="${w}" aria-pressed="${sel===w}">
+      <i class="pane" aria-hidden="true"></i>${DAYS[w].slice(0,3)}<b>${esc(S.rooms[w].name)}</b><small>${s.text}</small></button>`; };
+  let body;
+  if (sel === 0) body = `<section><h2>${isToday ? "Rest day" : "Sunday is a rest day"}</h2><p class="note">${isToday ? "No cleaning today. Just the usual cooking and dishes." : "Nothing gets scheduled, and nothing carries over onto it."}</p></section>`;
+  else body = roomCard(sel);
+  $("app").innerHTML = `<h1 class="date">${parse(now).toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})}</h1>
+    ${tip()}
+    ${canSave ? "" : `<section><b>Checkmarks can't be saved right now.</b><p class="note">This browser is blocking storage. Private browsing is the usual reason.</p></section>`}
+    <div class="house"><button class="roof ${sel===0?"sel":""}" id="room0" data-day="0" aria-pressed="${sel===0}"><b>Sunday</b>Rest</button>
+    <div class="walls">${[1,2,3,4,5,6].map(roomBtn).join("")}</div></div>
+    ${isToday ? "" : `<button class="link back" data-day="${dow(now)}">Back to today</button>`}
+    ${body}${isToday ? waitingCard() + dailyCard() : ""}
+    <p class="foot">Saved only on this device.</p>`;
+  if (focus && $(focus)) $(focus).focus({ preventScroll:true });
+}
+
+function toast(msg, before){
+  undoState = before; clearTimeout(timer);
+  $("toast").innerHTML = `<span>${esc(msg)}</span><button class="link" data-undo>Undo</button>`;
+  $("toast").hidden = false;
+  timer = setTimeout(() => { $("toast").hidden = true; }, 6000);
+}
+const snap = () => JSON.stringify(S);
+const commit = () => { save(); render(); };
+const skip = t => { t.prev = t.last; t.last = now; t.skipped = true; };
+const listFor = key => key === "every" ? S.every : key === "notSun" ? S.notSun : S.rooms[key.slice(1)].tasks;
+
+/* If the app was left open past midnight, move to the new day first. */
+function checkDay(){
+  if (today() === now) return false;
+  now = today(); sel = dow(now); editing = null; render(); return true;
+}
+
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.type === "checkbox"){
+    const t = find(el.id), due = el.dataset.due;
+    if (checkDay() || !t) return;
+    if (el.checked){ t.prev = t.last; t.last = due > now ? due : now; } else t.last = t.prev;
+    t.skipped = false; commit();
+  } else if (el.dataset.name){
+    const t = find(el.dataset.name), v = el.value.trim();
+    if (t && v) t.name = v; else if (t) el.value = t.name;
+    save();
+  } else if (el.dataset.room){
+    const r = S.rooms[el.dataset.room.slice(1)], v = el.value.trim();
+    if (v) r.name = v; else el.value = r.name;
+    save();
+  }
+});
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  const key = e.target.dataset.add, box = $("new-"+key), v = box.value.trim();
+  if (!v) return;
+  listFor(key).push(task(v)); commit(); $("new-"+key).focus();
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.undo !== undefined){ if (undoState) S = JSON.parse(undoState); undoState = null; $("toast").hidden = true; commit(); return; }
+  if (checkDay()) return;
+  if (d.day){ sel = +d.day; editing = null; render(); }
+  else if (d.edit){ editing = editing === d.edit ? null : d.edit; render(); }
+  else if (d.skip){ const s = snap(); skip(find(d.skip)); commit(); toast("Skipped until next week", s); }
+  else if (d.skipall !== undefined){ const s = snap(); waiting().flatMap(g => g.tasks).filter(t => t.last !== now).forEach(skip); commit(); toast("Skipped until next week", s); }
+  else if (d.remove){ const s = snap(); lists().forEach(l => { const i = l.findIndex(t => t.id === d.remove); if (i > -1) l.splice(i,1); }); commit(); toast("Task removed", s); }
+  else if (d.tip !== undefined){ S.tipOff = true; commit(); }
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkDay(); });
+setInterval(checkDay, 30000);
+
+render();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
