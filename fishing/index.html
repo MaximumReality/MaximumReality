@@ -1,0 +1,1053 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Cozy Grid Data Fishing</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root{
+    --bg:#120826; --bg2:#1b0f3a; --panel:#1e1245; --panel2:#251757;
+    --ink:#f2ecff; --dim:#b9a8e8; --faint:#8a76c4;
+    --cyan:#2ee6ff; --magenta:#ff4fd8; --violet:#8b5cff; --gold:#ffd166;
+    --green:#3dffb0; --line:#3d2a7a;
+    --common:#9fd8ff; --uncommon:#3dffb0; --rare:#b78bff; --epic:#ff4fd8; --legendary:#ffd166;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
+    --sans: ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  html{ background:var(--bg); }
+  body{
+    margin:0; color:var(--ink); font-family:var(--sans);
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(255,79,216,.20), transparent 60%),
+      radial-gradient(800px 600px at -10% 20%, rgba(46,230,255,.14), transparent 60%),
+      linear-gradient(180deg, var(--bg2), var(--bg) 55%);
+    min-height:100dvh;
+    padding:14px 14px calc(18px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+  }
+  .wrap{ max-width:1120px; margin:0 auto; display:grid; gap:14px; }
+  @media (min-width:900px){
+    .wrap{ grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr); align-items:start; }
+    .side{ display:grid; gap:14px; }
+  }
+  .side{ display:grid; gap:14px; }
+
+  /* ---------- HUD ---------- */
+  .hud{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .chip{
+    font-family:var(--mono); font-size:14px; font-weight:700;
+    background:rgba(30,18,69,.85); border:1px solid var(--line); border-radius:999px;
+    padding:8px 14px; display:inline-flex; gap:7px; align-items:center; min-height:38px;
+  }
+  .chip .dot{ width:10px;height:10px;border-radius:50%; background:var(--gold); box-shadow:0 0 10px var(--gold); }
+  .chip.gc{ color:var(--gold); border-color:rgba(255,209,102,.45); }
+  .chip.buff{ color:var(--green); border-color:rgba(61,255,176,.4); display:none; }
+  .chip.buff.on{ display:inline-flex; }
+  .hud .spacer{ flex:1; }
+  .sound-btn{
+    font-family:var(--mono); font-size:12px; font-weight:700; letter-spacing:.06em;
+    color:var(--dim); background:transparent; border:1px solid var(--line);
+    border-radius:999px; padding:0 14px; min-height:38px; cursor:pointer;
+  }
+  .sound-btn:active{ transform:scale(.97); }
+
+  /* ---------- Scene ---------- */
+  .scene-card{
+    position:relative; border-radius:20px; overflow:hidden;
+    border:1px solid rgba(139,92,255,.55);
+    box-shadow:0 0 0 1px rgba(46,230,255,.12), 0 18px 50px rgba(0,0,0,.55), 0 0 42px rgba(139,92,255,.25);
+    background:#1a0b38;
+  }
+  canvas#scene{ display:block; width:100%; aspect-ratio:4/3; }
+  @media (min-width:900px){ canvas#scene{ aspect-ratio:16/11; } }
+  .scene-card::after{ /* CRT scanlines */
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(0,0,0,.13) 0 1px, transparent 1px 4px);
+    mix-blend-mode:multiply;
+  }
+  .bite-flag{
+    position:absolute; top:14px; left:50%; transform:translate(-50%,-8px) scale(.9);
+    font-family:var(--mono); font-weight:800; font-size:clamp(18px,5vw,26px); letter-spacing:.08em;
+    color:#0b0620; background:var(--gold); padding:8px 20px; border-radius:999px;
+    box-shadow:0 0 26px rgba(255,209,102,.8); opacity:0; pointer-events:none;
+    transition:opacity .15s, transform .15s; z-index:3; white-space:nowrap;
+  }
+  .bite-flag.on{ opacity:1; transform:translate(-50%,0) scale(1); animation:bob .45s ease-in-out infinite alternate; }
+  @keyframes bob{ from{ margin-top:0 } to{ margin-top:6px } }
+
+  /* ---------- Reel meter ---------- */
+  .meter{
+    display:none; margin-top:12px; background:rgba(30,18,69,.9);
+    border:1px solid var(--line); border-radius:16px; padding:14px 16px 12px;
+  }
+  .meter.on{ display:block; }
+  .meter-label{ font-family:var(--mono); font-size:13px; font-weight:700; letter-spacing:.05em; color:var(--cyan); margin-bottom:10px; text-align:center; }
+  .track{
+    position:relative; height:34px; border-radius:999px; overflow:hidden;
+    background:linear-gradient(90deg,#2a1660,#3a1c7d,#2a1660);
+    border:1px solid rgba(139,92,255,.6);
+  }
+  .zone{ position:absolute; top:0; bottom:0; background:rgba(61,255,176,.45); box-shadow:inset 0 0 0 1px rgba(61,255,176,.8); }
+  .zone-perfect{ position:absolute; top:0; bottom:0; background:rgba(255,209,102,.85); box-shadow:0 0 16px rgba(255,209,102,.9); }
+  .marker{
+    position:absolute; top:-2px; bottom:-2px; width:6px; margin-left:-3px; border-radius:3px;
+    background:#fff; box-shadow:0 0 12px #fff, 0 0 22px var(--cyan); z-index:2;
+  }
+  .meter-hint{ text-align:center; color:var(--dim); font-size:13px; margin-top:9px; }
+  .meter-hint b{ color:var(--gold); }
+
+  /* ---------- Azul terminal ---------- */
+  .terminal{
+    margin-top:12px; background:#0a0522; border:1px solid rgba(46,230,255,.4);
+    border-radius:16px; padding:13px 16px 14px; min-height:92px;
+    box-shadow:inset 0 0 30px rgba(46,230,255,.06);
+  }
+  .terminal .who{
+    font-family:var(--mono); font-size:12px; font-weight:800; letter-spacing:.14em;
+    color:var(--cyan); margin-bottom:6px; display:flex; gap:8px; align-items:center;
+  }
+  .terminal .who::before{ content:""; width:9px;height:9px;border-radius:50%; background:var(--cyan); box-shadow:0 0 10px var(--cyan); }
+  .terminal .who span{ color:var(--faint); font-weight:400; letter-spacing:.05em; }
+  .terminal p{ margin:0; font-family:var(--mono); font-size:16px; line-height:1.5; color:#d9f7ff; }
+  .cursor{ display:inline-block; width:9px; height:17px; background:var(--cyan); vertical-align:-3px; margin-left:4px; animation:blink 1s steps(1) infinite; }
+  @keyframes blink{ 50%{ opacity:0 } }
+
+  /* ---------- Catch reveal ---------- */
+  .reveal{
+    display:none; margin-top:12px; border-radius:16px; padding:14px 16px;
+    background:linear-gradient(135deg, rgba(37,23,87,.95), rgba(30,18,69,.95));
+    border:1.5px solid var(--line); align-items:center; gap:16px;
+  }
+  .reveal.on{ display:flex; animation:pop .35s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop{ from{ transform:scale(.92); opacity:0 } }
+  .reveal .fish-art{ flex:0 0 auto; width:92px; height:64px; display:grid; place-items:center; }
+  .reveal .fish-art svg{ width:92px; height:60px; filter:drop-shadow(0 0 12px currentColor); }
+  .reveal h2{ margin:0 0 3px; font-size:22px; line-height:1.15; }
+  .reveal .meta{ font-family:var(--mono); font-size:13px; color:var(--dim); display:flex; flex-wrap:wrap; gap:6px 12px; }
+  .rarity-tag{ font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+  .new-tag{
+    background:var(--magenta); color:#fff; font-family:var(--mono); font-size:11px; font-weight:800;
+    padding:2px 8px; border-radius:999px; letter-spacing:.08em; box-shadow:0 0 14px rgba(255,79,216,.7);
+  }
+  .perfect-tag{
+    background:var(--gold); color:#3a2400; font-family:var(--mono); font-size:11px; font-weight:800;
+    padding:2px 8px; border-radius:999px; letter-spacing:.08em;
+  }
+  .reveal .gc-gain{ color:var(--gold); font-weight:800; }
+
+  /* ---------- Big action button ---------- */
+  .action{
+    width:100%; margin-top:14px; min-height:68px; border:none; cursor:pointer;
+    border-radius:18px; font-family:var(--mono); font-size:21px; font-weight:800; letter-spacing:.06em;
+    color:#0b0620; background:linear-gradient(90deg, var(--cyan), var(--green));
+    box-shadow:0 8px 30px rgba(46,230,255,.35), inset 0 -3px 0 rgba(0,0,0,.18);
+    transition:transform .08s, filter .15s;
+  }
+  .action:active{ transform:scale(.98); }
+  .action:disabled{ filter:grayscale(.55) brightness(.75); cursor:default; box-shadow:none; }
+  .action.bite{
+    background:linear-gradient(90deg, var(--gold), #ff9d5c); color:#331a00;
+    animation:pulse .4s ease-in-out infinite alternate;
+  }
+  .action.reel{ background:linear-gradient(90deg, var(--magenta), var(--violet)); color:#fff; }
+  @keyframes pulse{ from{ transform:scale(1) } to{ transform:scale(1.025) } }
+  .howto{ text-align:center; color:var(--faint); font-size:13.5px; margin:10px 4px 0; line-height:1.5; }
+  .howto b{ color:var(--dim); }
+
+  /* ---------- Panels ---------- */
+  .panel{
+    background:rgba(30,18,69,.72); border:1px solid var(--line);
+    border-radius:20px; padding:16px;
+  }
+  .panel h3{
+    margin:0 0 4px; font-family:var(--mono); font-size:15px; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--ink); display:flex; align-items:center; gap:9px;
+  }
+  .panel h3 .pip{ width:10px;height:10px;border-radius:3px; background:var(--magenta); box-shadow:0 0 10px var(--magenta); flex:0 0 auto; }
+  .panel .sub{ color:var(--dim); font-size:13.5px; margin:0 0 13px; line-height:1.45; }
+
+  /* Mochkil */
+  .mochkil-says{
+    background:#0a0522; border:1px solid rgba(255,79,216,.4); border-radius:14px;
+    padding:11px 14px; margin-bottom:13px;
+  }
+  .mochkil-says .who{ font-family:var(--mono); font-size:11.5px; font-weight:800; letter-spacing:.14em; color:var(--magenta); margin-bottom:4px; }
+  .mochkil-says p{ margin:0; font-size:15px; line-height:1.45; color:#ffe3f7; }
+  .shop{ display:grid; gap:9px; }
+  .shop-item{
+    display:flex; gap:12px; align-items:center; text-align:left; width:100%;
+    background:var(--panel2); border:1px solid var(--line); border-radius:14px;
+    padding:12px 14px; color:var(--ink); cursor:pointer; min-height:64px;
+    font-family:var(--sans); transition:border-color .15s, transform .08s;
+  }
+  .shop-item:active{ transform:scale(.985); }
+  .shop-item:disabled{ opacity:.45; cursor:default; }
+  .shop-item:not(:disabled):hover{ border-color:var(--magenta); }
+  .shop-item .info{ flex:1; min-width:0; }
+  .shop-item .name{ font-weight:700; font-size:15.5px; }
+  .shop-item .desc{ color:var(--dim); font-size:13px; line-height:1.4; margin-top:2px; }
+  .shop-item .price{
+    font-family:var(--mono); font-weight:800; font-size:14px; color:var(--gold);
+    background:rgba(255,209,102,.12); border:1px solid rgba(255,209,102,.4);
+    padding:7px 11px; border-radius:999px; white-space:nowrap;
+  }
+  .shop-item .price.trade{ color:var(--cyan); background:rgba(46,230,255,.1); border-color:rgba(46,230,255,.4); }
+
+  /* Collection */
+  .collection{ display:grid; grid-template-columns:repeat(auto-fill,minmax(128px,1fr)); gap:9px; }
+  .species{
+    background:var(--panel2); border:1px solid var(--line); border-radius:14px;
+    padding:11px 10px 9px; text-align:center;
+  }
+  .species svg{ width:64px; height:42px; }
+  .species .sname{ font-weight:700; font-size:13.5px; line-height:1.25; margin-top:5px; }
+  .species .smeta{ font-family:var(--mono); font-size:11px; margin-top:3px; letter-spacing:.06em; }
+  .species.locked{ opacity:.55; }
+  .species.locked .sname{ color:var(--faint); font-family:var(--mono); }
+  .species .count{ color:var(--dim); }
+
+  /* Goals */
+  .goals{ display:grid; gap:11px; }
+  .goal{ display:flex; gap:11px; align-items:flex-start; }
+  .goal .box{
+    flex:0 0 auto; width:26px; height:26px; border-radius:8px; margin-top:1px;
+    border:2px solid var(--line); display:grid; place-items:center;
+    font-family:var(--mono); font-weight:800; font-size:15px; color:#0b0620;
+  }
+  .goal.done .box{ background:var(--green); border-color:var(--green); box-shadow:0 0 14px rgba(61,255,176,.55); }
+  .goal .ginfo{ flex:1; min-width:0; }
+  .goal .gname{ font-weight:700; font-size:15px; }
+  .goal.done .gname{ color:var(--green); }
+  .goal .gdesc{ color:var(--dim); font-size:13px; line-height:1.4; }
+  .goal .bar{ height:7px; border-radius:99px; background:#170c3d; margin-top:6px; overflow:hidden; }
+  .goal .fill{ height:100%; border-radius:99px; background:linear-gradient(90deg,var(--cyan),var(--green)); transition:width .5s; }
+  .goal .gcount{ font-family:var(--mono); font-size:12px; color:var(--faint); white-space:nowrap; margin-top:3px; }
+
+  .toast{
+    position:fixed; left:50%; bottom:calc(22px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    transform:translate(-50%, 20px); z-index:20; opacity:0; pointer-events:none;
+    background:#0a0522; border:1.5px solid var(--green); color:var(--ink);
+    font-family:var(--mono); font-size:14.5px; font-weight:700;
+    padding:13px 20px; border-radius:14px; box-shadow:0 12px 40px rgba(0,0,0,.6), 0 0 24px rgba(61,255,176,.35);
+    transition:opacity .25s, transform .25s; max-width:calc(100vw - 32px); text-align:center;
+  }
+  .toast.on{ opacity:1; transform:translate(-50%,0); }
+  button:focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce){
+    .cursor, .action.bite, .bite-flag.on{ animation:none; }
+    .reveal.on{ animation:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <main>
+    <div class="hud" aria-label="Your progress">
+      <span class="chip gc"><span class="dot"></span><span id="gcCount">10</span>&nbsp;GC</span>
+      <span class="chip">🎣 <span id="catchCount">0</span>&nbsp;caught</span>
+      <span class="chip buff" id="buffChip">✦ <span id="buffText"></span></span>
+      <span class="spacer"></span>
+      <button class="sound-btn" id="soundBtn" type="button" aria-pressed="true">SOUND ON</button>
+    </div>
+
+    <div style="height:12px"></div>
+
+    <div class="scene-card">
+      <canvas id="scene" aria-label="A neon datalake at night. You fish from a dock beside Azul the cat, with Mochkil's food truck nearby."></canvas>
+      <div class="bite-flag" id="biteFlag">! BITE !</div>
+    </div>
+
+    <div class="meter" id="meter" aria-hidden="true">
+      <div class="meter-label" id="meterLabel">REEL IT IN — TAP WHEN THE MARKER HITS THE GREEN</div>
+      <div class="track" id="track">
+        <div class="zone" id="zone"></div>
+        <div class="zone-perfect" id="zonePerfect"></div>
+        <div class="marker" id="marker"></div>
+      </div>
+      <div class="meter-hint">Gold center = <b>PERFECT</b>, double GC. Miss the green and it slips away — no harm done.</div>
+    </div>
+
+    <div class="reveal" id="reveal" aria-live="polite">
+      <div class="fish-art" id="revealArt"></div>
+      <div>
+        <h2 id="revealName"></h2>
+        <div class="meta" id="revealMeta"></div>
+      </div>
+    </div>
+
+    <div class="terminal" aria-live="polite">
+      <div class="who">AZUL <span>// quantum landlord · blue-eyed hacker cat</span></div>
+      <p><span id="azulText"></span><span class="cursor"></span></p>
+    </div>
+
+    <button class="action" id="actionBtn" type="button">CAST YOUR DATA-ROD</button>
+    <p class="howto"><b>Cast</b> into the stream → wait for the <b>! BITE !</b> → tap <b>REEL!</b> → tap again when the marker crosses the green. That's the whole game. Cozy rules: nothing here can hurt you.</p>
+  </main>
+
+  <div class="side">
+    <section class="panel" aria-labelledby="mochkilH">
+      <h3 id="mochkilH"><span class="pip"></span>Mochkil's Snack Attack</h3>
+      <p class="sub">The tuxedo chef cat's food truck, parked right by the dock. His cooking bends probability. Nobody asks how.</p>
+      <div class="mochkil-says">
+        <div class="who">MOCHKIL // chef · chaos gremlin</div>
+        <p id="mochkilText">“You de-compiled my entire lunch rush once, Data Drift. Buy something and we call it even. My quantum harira soup is calling your name.”</p>
+      </div>
+      <div class="shop" id="shop"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="goalsH">
+      <h3 id="goalsH"><span class="pip" style="background:var(--cyan);box-shadow:0 0 10px var(--cyan)"></span>Grid Goals</h3>
+      <p class="sub">Little milestones, zero pressure. They'll keep.</p>
+      <div class="goals" id="goals"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="collectionH">
+      <h3 id="collectionH"><span class="pip" style="background:var(--violet);box-shadow:0 0 10px var(--violet)"></span>Collection Log</h3>
+      <p class="sub" id="collectionSub">0 of 13 species compiled. The lake is full of weird little files.</p>
+      <div class="collection" id="collection"></div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ============================== DATA ============================== */
+var RARITIES = {
+  common:    { label:"Common",    color:"#9fd8ff", weight:55,  zone:27, speed:52 },
+  uncommon:  { label:"Uncommon",  color:"#3dffb0", weight:27,  zone:22, speed:64 },
+  rare:      { label:"Rare",      color:"#b78bff", weight:12,  zone:18, speed:78 },
+  epic:      { label:"Epic",      color:"#ff4fd8", weight:4.5, zone:14, speed:94 },
+  legendary: { label:"Legendary", color:"#ffd166", weight:1.5, zone:11, speed:112 }
+};
+var SPECIES = [
+  { id:"glitch-carp",    name:"Glitch Carp",        rarity:"common",    gc:[6,11],   blurb:"It flickers. It knows." },
+  { id:"exe-minnow",     name:".exe Minnow",        rarity:"common",    gc:[5,10],   blurb:"Double-click with caution." },
+  { id:"bitmap-guppy",   name:"Bitmap Guppy",       rarity:"common",    gc:[5,9],    blurb:"Slightly corrupted, mostly fine." },
+  { id:"packet-pike",    name:"Data Packet Pike",   rarity:"uncommon",  gc:[14,22],  blurb:"Arrived out of order, as usual." },
+  { id:"ping-perch",     name:"Ping Perch",         rarity:"uncommon",  gc:[13,20],  blurb:"Replies in under 12 milliseconds." },
+  { id:"cache-catfish",  name:"Cache Catfish",      rarity:"uncommon",  gc:[15,24],  blurb:"You've caught this one before. Probably." },
+  { id:"corrupted-dll",  name:"Corrupted .dll",     rarity:"rare",      gc:[32,48],  blurb:"The whole system misses this file." },
+  { id:"kernel-koi",     name:"Kernel Koi",         rarity:"rare",      gc:[36,55],  blurb:"Swims at the deepest level of the lake." },
+  { id:"orphan-pointer", name:"Orphaned Pointer",   rarity:"rare",      gc:[30,45],  blurb:"Points at nothing. Bravely." },
+  { id:"megabyte-marlin",name:"Megabyte Marlin",    rarity:"epic",      gc:[80,120], blurb:"A whole megabyte of pure attitude." },
+  { id:"firewall-flounder",name:"Firewall Flounder",rarity:"epic",      gc:[85,130], blurb:"Blocks everything. Including you, briefly." },
+  { id:"source-code",    name:"Complete Source Code",rarity:"legendary",gc:[220,320],blurb:"The whole program. Every last line." },
+  { id:"golden-master",  name:"Golden Master Build",rarity:"legendary", gc:[240,340],blurb:"Shipped. No bugs. (There are bugs.)" }
+];
+var AZUL = {
+  start: [
+    "Evening, Data Drift. The datalake is compiling nicely tonight. I fronted you 10 GC — don't tell Mochkil, he'll season it.",
+    "Welcome back to the Grid. Cast when you're ready. The fish are just files that learned to swim."
+  ],
+  cast: [
+    "Cast logged. Now we wait. Patience is just latency with better PR.",
+    "Line's in the stream. Somewhere down there, a .dll is making decisions.",
+    "Good cast. The lake appreciates confidence."
+  ],
+  bite: [
+    "There — entropy spike on your line. Reel it in!",
+    "Bite detected. Stay cool, stay cozy, tap the thing.",
+    "Something's nibbling your packet. Now, now, now."
+  ],
+  common: [
+    "Hmm, this one's got interesting entropy levels. For a common, anyway.",
+    "Ugh, another corrupted bitmap. Still spends the same.",
+    "A classic. The lake's bread and butter, if bread flickered.",
+    "Logged and credited. Mochkil would fry that in a heartbeat."
+  ],
+  uncommon: [
+    "Not bad. Clean packet, minimal corruption. I'm mildly impressed.",
+    "Ooh, decent checksum on that one.",
+    "Uncommon. The lake is flirting with you."
+  ],
+  rare: [
+    "Wait. That's actually rare. My whiskers just recompiled.",
+    "Interesting… the Grid doesn't hand those out often.",
+    "Rare catch. Somewhere, a sysadmin just felt a disturbance."
+  ],
+  epic: [
+    "EPIC. I need a moment. And possibly a bigger net.",
+    "That thing has its own firewall and you just… caught it. Respect.",
+    "The lake rarely lets those go. Frame it. Or sell it. Both."
+  ],
+  legendary: [
+    "LEGENDARY. That's complete source code, Data Drift. The whole program. I might cry in binary.",
+    "You just caught the thing every hacker on the Grid dreams about. No pressure, but I'm telling everyone."
+  ],
+  perfect: [
+    "PERFECT reel. Flawless execution. Double credits, as is tradition.",
+    "Textbook. I'm putting that one in the logs with a gold star."
+  ],
+  slip: [
+    "It slipped the hook and de-rezzed. The lake keeps its secrets. Cast again.",
+    "Gone. But it left a few loose bits behind. Cozy rules.",
+    "So close. That one had somewhere else to be."
+  ],
+  missedBite: [
+    "It nibbled and wandered off. No harm — the stream is patient.",
+    "Too slow, but gently so. Another will come."
+  ],
+  newSpecies: " New species for the log, too."
+};
+var MOCHKIL_BUY = [
+  "“Chef's kiss. Immaculate. You eat, the lake respects you more. Science.”",
+  "“Yes yes yes. Seasoned with probability and a little spite. Enjoy.”",
+  "“This synth-wave soufflé is chef's kiss immaculate. I said what I said.”",
+  "“Eat up, Data Drift. Luck is just flavor that hasn't happened yet.”"
+];
+var MOCHKIL_BROKE = "“No GC, no soup, my friend. Go catch me something shiny first. The lake provides.”";
+var SHOP = [
+  { id:"noodles", name:"Lag Reduction Noodles", desc:"Wider green zone when reeling — next 5 casts.", price:25, kind:"zone", casts:5 },
+  { id:"soup",    name:"Quantum Harira Soup",   desc:"Better odds of rare, epic & legendary fish — next 5 casts.", price:40, kind:"luck", casts:5 },
+  { id:"souffle", name:"Synth-Wave Soufflé",    desc:"Both buffs at once — wider zone AND better odds, next 8 casts.", price:65, kind:"both", casts:8 },
+  { id:"trade",   name:"Trade: 2 Glitch Carp → Noodles", desc:"Mochkil takes payment in fish. Wider green zone, next 5 casts.", price:0, kind:"zone", casts:5, trade:true }
+];
+var GOALS = [
+  { id:"hello",    name:"Hello World",     desc:"Catch your first data-fish.", target:1 },
+  { id:"buffer",   name:"Buffer Overflow", desc:"Catch 12 fish total. The log can take it.", target:12 },
+  { id:"spectrum", name:"Full Spectrum",   desc:"Catch one fish of every rarity, common to legendary.", target:5 },
+  { id:"perfect",  name:"Perfect Compile", desc:"Land 3 perfect reels (gold center).", target:3 },
+  { id:"regular",  name:"Snack Attack Regular", desc:"Order from Mochkil 2 times.", target:2 }
+];
+
+/* ============================== STATE ============================== */
+var state = {
+  phase:"idle",            // idle | casting | waiting | bite | reeling
+  gc:10, catches:0, perfects:0, orders:0,
+  counts:{}, discovered:{}, raritiesCaught:{},
+  buffZone:0, buffLuck:0,  // casts remaining
+  fish:null,               // {species, gcValue}
+  castStart:0, biteAt:0, biteDeadline:0,
+  bobber:{x:.68,y:.78,tx:.68,ty:.78},
+  marker:0, markerDir:1, zoneCenter:50, zoneWidth:24, lastTick:0,
+  goalsDone:{}
+};
+SPECIES.forEach(function(s){ state.counts[s.id]=0; });
+
+/* ============================== DOM ============================== */
+function $(id){ return document.getElementById(id); }
+var canvas=$("scene"), ctx=canvas.getContext("2d");
+var actionBtn=$("actionBtn"), azulText=$("azulText"), biteFlag=$("biteFlag");
+var meter=$("meter"), zoneEl=$("zone"), zonePerfectEl=$("zonePerfect"), markerEl=$("marker");
+var reveal=$("reveal"), toastEl=$("toast");
+var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function azulSay(text){ azulText.textContent = text; }
+function mochkilSay(text){ $("mochkilText").textContent = text; }
+
+var toastTimer=null;
+function toast(msg){
+  toastEl.textContent=msg; toastEl.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ toastEl.classList.remove("on"); }, 3400);
+}
+
+/* ============================== SOUND (optional, visual-first) ============================== */
+var soundOn=true, audioCtx=null;
+function beep(freq, dur, type, vol, delay){
+  if(!soundOn) return;
+  try{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==="suspended") audioCtx.resume();
+    var t=audioCtx.currentTime+(delay||0);
+    var o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||"sine"; o.frequency.setValueAtTime(freq,t);
+    g.gain.setValueAtTime(vol||.08,t);
+    g.gain.exponentialRampToValueAtTime(.0001,t+(dur||.15));
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t+(dur||.15)+.02);
+  }catch(e){}
+}
+$("soundBtn").addEventListener("click", function(){
+  soundOn=!soundOn;
+  this.textContent = soundOn ? "SOUND ON" : "SOUND OFF";
+  this.setAttribute("aria-pressed", String(soundOn));
+  if(soundOn) beep(660,.12,"sine",.06);
+});
+
+/* ============================== FISH ART (inline SVG) ============================== */
+function fishSVG(color, locked){
+  var fill = locked ? "#3a2a6e" : color;
+  var eye  = locked ? "#241650" : "#0b0620";
+  return '<svg viewBox="0 0 100 64" role="img" aria-hidden="true">'
+    + '<path d="M8 32 Q34 6 62 12 L88 2 L82 32 L88 62 L62 52 Q34 58 8 32 Z" fill="'+fill+'"/>'
+    + '<path d="M40 14 Q50 4 60 12 Q50 16 40 14 Z" fill="'+fill+'" opacity=".75"/>'
+    + '<circle cx="24" cy="27" r="4.5" fill="'+eye+'"/>'
+    + '<path d="M36 18 Q42 32 36 46" stroke="'+eye+'" stroke-width="3" fill="none" opacity=".35" stroke-linecap="round"/>'
+    + '<path d="M50 16 Q56 32 50 48" stroke="'+eye+'" stroke-width="3" fill="none" opacity=".22" stroke-linecap="round"/>'
+    + '</svg>';
+}
+
+/* ============================== RENDER: HUD / SHOP / GOALS / LOG ============================== */
+function renderHUD(){
+  $("gcCount").textContent = state.gc;
+  $("catchCount").textContent = state.catches;
+  var parts=[];
+  if(state.buffZone>0) parts.push("wide zone ×"+state.buffZone);
+  if(state.buffLuck>0) parts.push("lucky ×"+state.buffLuck);
+  var chip=$("buffChip");
+  if(parts.length){ chip.classList.add("on"); $("buffText").textContent=parts.join(" · "); }
+  else chip.classList.remove("on");
+}
+function renderShop(){
+  var shop=$("shop"); shop.innerHTML="";
+  SHOP.forEach(function(item){
+    var btn=document.createElement("button");
+    btn.type="button"; btn.className="shop-item";
+    var afford, priceLabel;
+    if(item.trade){
+      var carp=state.counts["glitch-carp"];
+      afford = carp>=2;
+      priceLabel = "2 CARP ("+carp+")";
+    } else {
+      afford = state.gc>=item.price;
+      priceLabel = item.price+" GC";
+    }
+    btn.disabled=!afford;
+    btn.innerHTML='<span class="info"><span class="name"></span><span class="desc" style="display:block"></span></span>'
+      +'<span class="price'+(item.trade?" trade":"")+'">'+priceLabel+'</span>';
+    btn.querySelector(".name").textContent=item.name;
+    btn.querySelector(".desc").textContent=item.desc;
+    btn.addEventListener("click", function(){ buy(item); });
+    shop.appendChild(btn);
+  });
+}
+function goalProgress(id){
+  if(id==="hello") return Math.min(state.catches,1);
+  if(id==="buffer") return Math.min(state.catches,12);
+  if(id==="spectrum") return Object.keys(state.raritiesCaught).length;
+  if(id==="perfect") return Math.min(state.perfects,3);
+  if(id==="regular") return Math.min(state.orders,2);
+  return 0;
+}
+function renderGoals(announce){
+  var box=$("goals"); box.innerHTML="";
+  GOALS.forEach(function(g){
+    var p=goalProgress(g.id), done=p>=g.target;
+    if(done && announce && !state.goalsDone[g.id]){
+      state.goalsDone[g.id]=true;
+      toast("✦ Goal complete: "+g.name);
+      beep(880,.18,"triangle",.07); beep(1174,.22,"triangle",.07,.12);
+    }
+    if(done) state.goalsDone[g.id]=true;
+    var row=document.createElement("div");
+    row.className="goal"+(done?" done":"");
+    row.innerHTML='<span class="box">'+(done?"✓":"")+'</span>'
+      +'<span class="ginfo"><span class="gname"></span><span class="gdesc" style="display:block"></span>'
+      +'<span class="bar" style="display:block"><span class="fill" style="display:block;width:'+Math.round(p/g.target*100)+'%"></span></span></span>'
+      +'<span class="gcount">'+p+" / "+g.target+"</span>";
+    row.querySelector(".gname").textContent=g.name;
+    row.querySelector(".gdesc").textContent=g.desc;
+    box.appendChild(row);
+  });
+}
+function renderCollection(){
+  var box=$("collection"); box.innerHTML="";
+  var found=0;
+  SPECIES.forEach(function(s){
+    var known=!!state.discovered[s.id];
+    if(known) found++;
+    var r=RARITIES[s.rarity];
+    var card=document.createElement("div");
+    card.className="species"+(known?"":" locked");
+    card.innerHTML=fishSVG(r.color,!known)
+      +'<div class="sname">'+(known?s.name:"???")+'</div>'
+      +'<div class="smeta" style="color:'+(known?r.color:"#8a76c4")+'">'
+      + r.label.toUpperCase()
+      + (known?' <span class="count">· ×'+state.counts[s.id]+"</span>":"")
+      + "</div>";
+    box.appendChild(card);
+  });
+  $("collectionSub").textContent = found+" of "+SPECIES.length+" species compiled."
+    + (found===SPECIES.length ? " The whole lake, catalogued. Azul is proud and pretending not to be." : " The lake is full of weird little files.");
+}
+function renderAll(announceGoals){
+  renderHUD(); renderShop(); renderGoals(announceGoals); renderCollection();
+}
+
+/* ============================== GAME LOGIC ============================== */
+function rollFish(){
+  var luck = state.buffLuck>0;
+  var entries=Object.keys(RARITIES).map(function(k){
+    var w=RARITIES[k].weight;
+    if(luck){
+      if(k==="common") w*=0.55;
+      if(k==="rare") w*=1.9;
+      if(k==="epic") w*=2.6;
+      if(k==="legendary") w*=3.2;
+    }
+    return { key:k, w:w };
+  });
+  var total=entries.reduce(function(a,e){return a+e.w;},0);
+  var roll=Math.random()*total, rarity="common";
+  for(var i=0;i<entries.length;i++){ roll-=entries[i].w; if(roll<=0){ rarity=entries[i].key; break; } }
+  var pool=SPECIES.filter(function(s){ return s.rarity===rarity; });
+  var species=pick(pool);
+  var value=species.gc[0]+Math.floor(Math.random()*(species.gc[1]-species.gc[0]+1));
+  return { species:species, gcValue:value };
+}
+function setAction(label, cls, disabled){
+  actionBtn.textContent=label;
+  actionBtn.className="action"+(cls?" "+cls:"");
+  actionBtn.disabled=!!disabled;
+}
+function spendBuffCast(){
+  if(state.buffZone>0) state.buffZone--;
+  if(state.buffLuck>0) state.buffLuck--;
+}
+function cast(){
+  reveal.classList.remove("on");
+  state.phase="casting";
+  state.castStart=performance.now();
+  state.bobber.tx=0.52+Math.random()*0.38;
+  state.bobber.ty=0.72+Math.random()*0.16;
+  setAction("CASTING…","",true);
+  azulSay(pick(AZUL.cast));
+  beep(520,.14,"sine",.05); beep(780,.16,"sine",.04,.09);
+}
+function startWaiting(now){
+  state.phase="waiting";
+  state.biteAt=now+1400+Math.random()*2600;
+  setAction("WAITING FOR A BITE…","",true);
+  splash(state.bobber.tx,state.bobber.ty,10,"#2ee6ff");
+}
+function startBite(now){
+  state.phase="bite";
+  state.fish=rollFish();
+  state.biteDeadline=now+4000;
+  biteFlag.classList.add("on");
+  setAction("! REEL !","bite",false);
+  azulSay(pick(AZUL.bite));
+  beep(988,.14,"square",.05); beep(1318,.18,"square",.05,.12);
+  splash(state.bobber.tx,state.bobber.ty,16,"#ffd166");
+}
+function startReeling(){
+  state.phase="reeling";
+  biteFlag.classList.remove("on");
+  var r=RARITIES[state.fish.species.rarity];
+  state.zoneWidth=r.zone+(state.buffZone>0?9:0);
+  state.zoneCenter=32+Math.random()*36;
+  state.marker=0; state.markerDir=1; state.lastTick=performance.now();
+  var left=state.zoneCenter-state.zoneWidth/2;
+  zoneEl.style.left=left+"%"; zoneEl.style.width=state.zoneWidth+"%";
+  var pw=state.zoneWidth*0.38;
+  zonePerfectEl.style.left=(state.zoneCenter-pw/2)+"%"; zonePerfectEl.style.width=pw+"%";
+  meter.classList.add("on"); meter.setAttribute("aria-hidden","false");
+  $("meterLabel").textContent="REEL IT IN — TAP WHEN THE MARKER HITS THE GREEN";
+  setAction("LOCK IT IN!","reel",false);
+  beep(740,.1,"triangle",.06);
+}
+function endCastToIdle(label){
+  state.phase="idle"; state.fish=null;
+  meter.classList.remove("on"); meter.setAttribute("aria-hidden","true");
+  biteFlag.classList.remove("on");
+  setAction(label||"CAST AGAIN","");
+  renderAll(true);
+}
+function resolveReel(){
+  var dist=Math.abs(state.marker-state.zoneCenter);
+  var perfectHalf=state.zoneWidth*0.19, goodHalf=state.zoneWidth/2;
+  var fish=state.fish, s=fish.species, r=RARITIES[s.rarity];
+  spendBuffCast();
+  if(dist<=goodHalf){
+    var perfect=dist<=perfectHalf;
+    var gain=fish.gcValue*(perfect?2:1);
+    var isNew=!state.discovered[s.id];
+    state.gc+=gain; state.catches++;
+    if(perfect) state.perfects++;
+    state.counts[s.id]++; state.discovered[s.id]=true;
+    state.raritiesCaught[s.rarity]=true;
+    /* reveal card */
+    reveal.style.borderColor=r.color;
+    reveal.style.boxShadow="0 0 26px "+r.color+"55";
+    var art=$("revealArt"); art.innerHTML=fishSVG(r.color,false); art.style.color=r.color;
+    $("revealName").textContent=s.name;
+    $("revealMeta").innerHTML=
+      '<span class="rarity-tag" style="color:'+r.color+'">'+r.label+"</span>"
+      +(perfect?'<span class="perfect-tag">PERFECT ×2</span>':"")
+      +(isNew?'<span class="new-tag">NEW!</span>':"")
+      +'<span class="gc-gain">+'+gain+" GC</span>"
+      +"<span>"+s.blurb+"</span>";
+    reveal.classList.add("on");
+    azulSay((perfect?pick(AZUL.perfect):pick(AZUL[s.rarity]))+(isNew?AZUL.newSpecies:""));
+    jumpFish(s.rarity);
+    splash(state.bobber.tx,state.bobber.ty,26,r.color);
+    beep(659,.14,"triangle",.07); beep(880,.16,"triangle",.07,.1);
+    if(perfect||s.rarity==="epic"||s.rarity==="legendary") beep(1318,.26,"triangle",.08,.2);
+    endCastToIdle("CAST AGAIN");
+  } else {
+    var bits=2+Math.floor(Math.random()*3);
+    state.gc+=bits;
+    reveal.classList.remove("on");
+    azulSay(pick(AZUL.slip)+" (+"+bits+" GC in loose bits.)");
+    splash(state.bobber.tx,state.bobber.ty,14,"#8b5cff");
+    beep(392,.2,"sine",.05); beep(330,.24,"sine",.045,.14);
+    endCastToIdle("CAST AGAIN");
+  }
+}
+function missedBite(){
+  spendBuffCast();
+  azulSay(pick(AZUL.missedBite));
+  beep(440,.18,"sine",.04);
+  endCastToIdle("CAST AGAIN");
+}
+var lastActionAt=-10000;
+actionBtn.addEventListener("click", function(){
+  var now=performance.now();
+  if(now-lastActionAt<450) return; /* swallow excited double-taps */
+  lastActionAt=now;
+  if(state.phase==="idle") cast();
+  else if(state.phase==="bite") startReeling();
+  else if(state.phase==="reeling") resolveReel();
+});
+
+/* ============================== SHOP ============================== */
+function buy(item){
+  if(item.trade){
+    if(state.counts["glitch-carp"]<2){ mochkilSay(MOCHKIL_BROKE); return; }
+    state.counts["glitch-carp"]-=2;
+  } else {
+    if(state.gc<item.price){ mochkilSay(MOCHKIL_BROKE); return; }
+    state.gc-=item.price;
+  }
+  if(item.kind==="zone"||item.kind==="both") state.buffZone=Math.max(state.buffZone,item.casts);
+  if(item.kind==="luck"||item.kind==="both") state.buffLuck=Math.max(state.buffLuck,item.casts);
+  state.orders++;
+  mochkilSay(pick(MOCHKIL_BUY));
+  toast("🍜 "+item.name+" — buff active for your next "+item.casts+" casts");
+  beep(587,.14,"triangle",.06); beep(880,.18,"triangle",.06,.1);
+  renderAll(true);
+}
+
+/* ============================== CANVAS SCENE ============================== */
+var W=0,H=0,DPR=1;
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  var rect=canvas.getBoundingClientRect();
+  W=rect.width; H=rect.height;
+  canvas.width=Math.round(W*DPR); canvas.height=Math.round(H*DPR);
+}
+window.addEventListener("resize", resize);
+
+var stars=[]; for(var i=0;i<90;i++) stars.push({x:Math.random(),y:Math.random()*0.5,r:Math.random()*1.6+.4,p:Math.random()*6.28});
+var glyphs="01{};<>#$/\\=+*".split("");
+var floaters=[]; for(var j=0;j<26;j++) floaters.push({x:Math.random(),y:.58+Math.random()*.4,g:pick(glyphs),s:9+Math.random()*10,v:.008+Math.random()*.02});
+var particles=[], ripples=[], jumping=null;
+
+function splash(nx,ny,n,color){
+  for(var k=0;k<n;k++){
+    particles.push({x:nx,y:ny,vx:(Math.random()-.5)*.35,vy:-Math.random()*.45-.12,
+      life:1,decay:.02+Math.random()*.02,color:color,r:1.5+Math.random()*2.5});
+  }
+  ripples.push({x:nx,y:ny,r:.01,a:.7});
+}
+function jumpFish(rarity){
+  jumping={t:0,rarity:rarity,x:state.bobber.tx,y:state.bobber.ty};
+}
+
+function drawCat(x,y,s,body,belly,eye,chef){
+  ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+  /* tail */
+  ctx.strokeStyle=body; ctx.lineWidth=5; ctx.lineCap="round";
+  ctx.beginPath(); ctx.moveTo(12,2); ctx.quadraticCurveTo(26,-2,24,-16); ctx.stroke();
+  /* body */
+  ctx.fillStyle=body;
+  ctx.beginPath(); ctx.ellipse(0,0,15,13,0,0,6.29); ctx.fill();
+  if(belly){ ctx.fillStyle=belly; ctx.beginPath(); ctx.ellipse(-3,3,8,9,0,0,6.29); ctx.fill(); }
+  /* head */
+  ctx.fillStyle=body;
+  ctx.beginPath(); ctx.arc(-6,-16,11,0,6.29); ctx.fill();
+  /* ears */
+  ctx.beginPath(); ctx.moveTo(-16,-22); ctx.lineTo(-15,-32); ctx.lineTo(-7,-25); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-4,-25); ctx.lineTo(2,-33); ctx.lineTo(4,-22); ctx.closePath(); ctx.fill();
+  /* face patch for tuxedo */
+  if(belly){ ctx.fillStyle=belly; ctx.beginPath(); ctx.ellipse(-8,-12,6,5,0,0,6.29); ctx.fill(); }
+  /* eyes */
+  ctx.fillStyle=eye;
+  ctx.beginPath(); ctx.arc(-11,-17,1.9,0,6.29); ctx.fill();
+  ctx.beginPath(); ctx.arc(-2,-17,1.9,0,6.29); ctx.fill();
+  if(chef){ /* little chef hat */
+    ctx.fillStyle="#fff";
+    ctx.beginPath(); ctx.ellipse(-6,-30,10,6,0,0,6.29); ctx.fill();
+    ctx.fillRect(-13,-30,14,5);
+  }
+  ctx.restore();
+}
+function drawScene(now){
+  if(!W) resize();
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  var t=now/1000;
+  /* sky */
+  var sky=ctx.createLinearGradient(0,0,0,H*.62);
+  sky.addColorStop(0,"#160838"); sky.addColorStop(.55,"#3b1470"); sky.addColorStop(1,"#7a1e7d");
+  ctx.fillStyle=sky; ctx.fillRect(0,0,W,H*.62);
+  /* stars */
+  stars.forEach(function(st){
+    var a=reducedMotion?.8:.45+.55*Math.abs(Math.sin(t*1.3+st.p));
+    ctx.globalAlpha=a; ctx.fillStyle="#cfe9ff";
+    ctx.beginPath(); ctx.arc(st.x*W,st.y*H,st.r,0,6.29); ctx.fill();
+  });
+  ctx.globalAlpha=1;
+  /* vaporwave sun */
+  var sunX=W*.76, sunY=H*.34, sunR=Math.min(W,H)*.17;
+  var sun=ctx.createLinearGradient(0,sunY-sunR,0,sunY+sunR);
+  sun.addColorStop(0,"#ffd166"); sun.addColorStop(.55,"#ff7ac8"); sun.addColorStop(1,"#ff4fd8");
+  ctx.save();
+  ctx.shadowColor="rgba(255,79,216,.8)"; ctx.shadowBlur=34;
+  ctx.fillStyle=sun; ctx.beginPath(); ctx.arc(sunX,sunY,sunR,0,6.29); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle="#2a0e55";
+  for(var sLine=0;sLine<4;sLine++){
+    var ly=sunY+sunR*.12+sLine*sunR*.22;
+    ctx.globalAlpha=.85; ctx.fillRect(sunX-sunR,ly,sunR*2,2.5+sLine*1.6);
+  }
+  ctx.globalAlpha=1;
+  /* distant grid mountains */
+  ctx.fillStyle="#1d0a45";
+  ctx.beginPath(); ctx.moveTo(0,H*.62);
+  var peaks=[[.06,.5],[.16,.57],[.27,.46],[.38,.56],[.5,.5],[.62,.58],[.74,.48],[.86,.56],[1,.5]];
+  peaks.forEach(function(p){ ctx.lineTo(p[0]*W,p[1]*H); });
+  ctx.lineTo(W,H*.62); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="rgba(46,230,255,.25)"; ctx.lineWidth=1; ctx.stroke();
+  /* lake */
+  var lake=ctx.createLinearGradient(0,H*.62,0,H);
+  lake.addColorStop(0,"#2a1060"); lake.addColorStop(.4,"#1b0b47"); lake.addColorStop(1,"#0d0530");
+  ctx.fillStyle=lake; ctx.fillRect(0,H*.62,W,H*.38);
+  /* sun reflection */
+  ctx.fillStyle="rgba(255,122,200,.35)";
+  for(var rLine=0;rLine<9;rLine++){
+    var ry=H*.65+rLine*H*.038;
+    var rw=sunR*(0.5+rLine*.14)*(0.75+0.25*Math.sin(t*2.2+rLine*1.7));
+    ctx.fillRect(sunX-rw/2,ry,rw,2.4);
+  }
+  /* pixel shimmer rows */
+  for(var row=0;row<7;row++){
+    var yy=H*(.66+row*.05);
+    ctx.fillStyle=row%2?"rgba(46,230,255,.20)":"rgba(139,92,255,.22)";
+    for(var px=0;px<14;px++){
+      var xx=((px*0.077 + (reducedMotion?0:t*.012*(row%2?1:-1)) + row*.13)%1)*W;
+      ctx.fillRect(xx,yy,14+((px*37+row*13)%26),2);
+    }
+  }
+  /* floating code glyphs */
+  ctx.textAlign="center";
+  floaters.forEach(function(f){
+    if(!reducedMotion){ f.y-=f.v/60; if(f.y<.6){ f.y=.97; f.x=Math.random(); } }
+    ctx.font="700 "+f.s+"px ui-monospace, monospace";
+    ctx.fillStyle="rgba(46,230,255,.4)";
+    ctx.fillText(f.g,f.x*W,f.y*H);
+  });
+  /* food truck (right, behind dock line) */
+  var truckW=Math.min(W*.30,190), truckH=truckW*.62;
+  var truckX=W-truckW-8, truckY=H*.62-truckH+6;
+  if(W>430){
+    ctx.save();
+    ctx.fillStyle="#2b1663"; ctx.strokeStyle="rgba(255,79,216,.85)"; ctx.lineWidth=2;
+    ctx.shadowColor="rgba(255,79,216,.55)"; ctx.shadowBlur=16;
+    roundRect(truckX,truckY,truckW,truckH,10); ctx.fill(); ctx.stroke();
+    ctx.shadowBlur=0;
+    ctx.fillStyle="#170c3d"; roundRect(truckX+10,truckY+truckH*.34,truckW*.52,truckH*.34,6); ctx.fill();
+    ctx.strokeStyle="rgba(46,230,255,.7)"; ctx.stroke();
+    ctx.fillStyle="#ff4fd8"; ctx.font="800 "+Math.max(11,truckW*.085)+"px ui-monospace, monospace";
+    ctx.textAlign="left";
+    ctx.fillText("SNACK",truckX+12,truckY+truckH*.24);
+    ctx.fillStyle="#2ee6ff";
+    ctx.fillText("ATTACK",truckX+12+truckW*.34,truckY+truckH*.24);
+    /* awning stripes */
+    for(var aw=0;aw<6;aw++){
+      ctx.fillStyle=aw%2?"#ff4fd8":"#f2ecff";
+      ctx.fillRect(truckX+8+aw*(truckW*.56/6),truckY+truckH*.30,truckW*.56/6,5);
+    }
+    /* wheels */
+    ctx.fillStyle="#0b0620";
+    ctx.beginPath(); ctx.arc(truckX+truckW*.22,truckY+truckH,truckH*.13,0,6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(truckX+truckW*.8,truckY+truckH,truckH*.13,0,6.29); ctx.fill();
+    ctx.restore();
+    drawCat(truckX+truckW*.78,truckY+truckH*.78,Math.min(1.15,truckW/150),"#191924","#ffffff","#ffd166",true);
+  }
+  /* dock */
+  var dockY=H*.80;
+  ctx.fillStyle="#241052";
+  ctx.fillRect(0,dockY,W*.42,10);
+  ctx.fillStyle="rgba(46,230,255,.5)"; ctx.fillRect(0,dockY,W*.42,2);
+  ctx.fillStyle="#1a0b40";
+  [0.05,0.2,0.36].forEach(function(px){ ctx.fillRect(px*W,dockY+8,9,H-dockY); });
+  for(var plank=0;plank<6;plank++){
+    ctx.fillStyle="rgba(0,0,0,.35)";
+    ctx.fillRect(plank*W*.07,dockY,2,10);
+  }
+  /* string lights over dock */
+  ctx.strokeStyle="rgba(255,209,102,.35)"; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(0,H*.30);
+  ctx.quadraticCurveTo(W*.2,H*.42,W*.42,H*.32); ctx.stroke();
+  for(var bulb=0;bulb<=8;bulb++){
+    var bt=bulb/8;
+    var bx=(1-bt)*(1-bt)*0+2*(1-bt)*bt*W*.2+bt*bt*W*.42;
+    var by=(1-bt)*(1-bt)*H*.30+2*(1-bt)*bt*H*.42+bt*bt*H*.32;
+    var colors=["#ffd166","#ff4fd8","#2ee6ff"];
+    ctx.save(); ctx.shadowColor=colors[bulb%3]; ctx.shadowBlur=12;
+    ctx.fillStyle=colors[bulb%3];
+    ctx.beginPath(); ctx.arc(bx,by+4,3.4,0,6.29); ctx.fill(); ctx.restore();
+  }
+  /* player: hooded Data Drift sitting on dock */
+  var px2=W*.20, py2=dockY;
+  ctx.save(); ctx.translate(px2,py2);
+  var bob=reducedMotion?0:Math.sin(t*1.6)*1.6;
+  ctx.translate(0,bob);
+  ctx.fillStyle="#31206e"; /* cloak */
+  ctx.beginPath(); ctx.moveTo(-17,0); ctx.quadraticCurveTo(-19,-38,0,-44);
+  ctx.quadraticCurveTo(19,-38,17,0); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="rgba(46,230,255,.65)"; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle="#f6cfa8"; /* face */
+  ctx.beginPath(); ctx.arc(3,-34,9.5,0,6.29); ctx.fill();
+  ctx.fillStyle="#8b5cff"; /* hood + hair tips */
+  ctx.beginPath(); ctx.arc(0,-37,12,Math.PI*.95,Math.PI*2.05); ctx.quadraticCurveTo(12,-26,7,-28);
+  ctx.quadraticCurveTo(2,-38,-6,-28); ctx.quadraticCurveTo(-12,-26,-11,-36); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#241650";
+  ctx.beginPath(); ctx.arc(7,-34,1.7,0,6.29); ctx.fill(); /* eye */
+  /* legs dangling */
+  ctx.strokeStyle="#241650"; ctx.lineWidth=7; ctx.lineCap="round";
+  var swing=reducedMotion?0:Math.sin(t*2.1)*3;
+  ctx.beginPath(); ctx.moveTo(8,2); ctx.lineTo(13+swing,20); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-2,2); ctx.lineTo(2-swing,20); ctx.stroke();
+  ctx.restore();
+  /* Azul beside player */
+  drawCat(W*.075,dockY-13,1.05,"#3a6fd8","#cfe6ff","#7df3ff",false);
+  ctx.fillStyle="rgba(125,243,255,.9)";
+  ctx.font="700 10px ui-monospace, monospace"; ctx.textAlign="center";
+  ctx.fillText("AZUL",W*.075,dockY+16);
+  if(W<=430) drawCat(W*.90,H*.66,.8,"#191924","#ffffff","#ffd166",true);
+
+  /* rod + line + bobber */
+  var handX=px2+14, handY=py2-26+bob;
+  var tipX=px2+W*.17, tipY=py2-H*.20+bob;
+  ctx.strokeStyle="#0b0620"; ctx.lineWidth=4; ctx.lineCap="round";
+  ctx.beginPath(); ctx.moveTo(handX-8,handY+8); ctx.lineTo(tipX,tipY); ctx.stroke();
+  ctx.strokeStyle="rgba(46,230,255,.85)"; ctx.lineWidth=1.6;
+  ctx.beginPath(); ctx.moveTo(handX-8,handY+8); ctx.lineTo(tipX,tipY); ctx.stroke();
+  ctx.save(); ctx.shadowColor="#2ee6ff"; ctx.shadowBlur=10;
+  ctx.fillStyle="#2ee6ff"; ctx.beginPath(); ctx.arc(tipX,tipY,3.2,0,6.29); ctx.fill(); ctx.restore();
+
+  var bx2,by2,showBobber=false;
+  if(state.phase==="casting"){
+    var p=Math.min(1,(now-state.castStart)/620);
+    bx2=tipX+(state.bobber.tx*W-tipX)*p;
+    by2=tipY+(state.bobber.ty*H-tipY)*p-Math.sin(p*Math.PI)*H*.16;
+    showBobber=true;
+    if(p>=1) startWaiting(now);
+  } else if(state.phase==="waiting"||state.phase==="bite"||state.phase==="reeling"){
+    bx2=state.bobber.tx*W;
+    var dip=state.phase==="bite"?Math.abs(Math.sin(t*14))*7:Math.sin(t*2.4)*2.5;
+    by2=state.bobber.ty*H+dip;
+    showBobber=true;
+    /* fish shadow circling while waiting */
+    if(state.phase==="waiting"&&now>state.biteAt-1100){
+      var sa=t*2.6;
+      ctx.fillStyle="rgba(6,2,24,.55)";
+      ctx.beginPath();
+      ctx.ellipse(bx2+Math.cos(sa)*34,by2+16+Math.sin(sa)*5,20,6.5,Math.cos(sa)*.25,0,6.29);
+      ctx.fill();
+    }
+    /* idle ripple rings */
+    if(!reducedMotion && Math.random()<.05) ripples.push({x:state.bobber.tx,y:state.bobber.ty,r:.008,a:.4});
+  }
+  if(showBobber){
+    ctx.strokeStyle="rgba(220,245,255,.75)"; ctx.lineWidth=1.4;
+    ctx.beginPath(); ctx.moveTo(tipX,tipY);
+    ctx.quadraticCurveTo((tipX+bx2)/2,Math.min(tipY,by2)-14,bx2,by2);
+    ctx.stroke();
+    ctx.save(); ctx.shadowColor="#ff4fd8"; ctx.shadowBlur=12;
+    ctx.fillStyle="#ff4fd8"; ctx.beginPath(); ctx.arc(bx2,by2,5.5,0,6.29); ctx.fill();
+    ctx.shadowBlur=0; ctx.fillStyle="#fff";
+    ctx.beginPath(); ctx.arc(bx2,by2-2.5,5.5,Math.PI,6.29); ctx.fill();
+    ctx.restore();
+    if(state.phase==="bite"){
+      ctx.fillStyle="#ffd166"; ctx.font="800 30px ui-monospace, monospace"; ctx.textAlign="center";
+      ctx.save(); ctx.shadowColor="#ffd166"; ctx.shadowBlur=16;
+      ctx.fillText("!",bx2,by2-26-Math.abs(Math.sin(t*9))*6); ctx.restore();
+    }
+  }
+  /* jumping caught fish */
+  if(jumping){
+    jumping.t+=1/46;
+    if(jumping.t>=1) jumping=null;
+    else{
+      var jx=jumping.x*W, jy=jumping.y*H-Math.sin(jumping.t*Math.PI)*H*.17;
+      var jc=RARITIES[jumping.rarity].color;
+      ctx.save(); ctx.translate(jx,jy); ctx.rotate((jumping.t-.5)*1.5);
+      ctx.shadowColor=jc; ctx.shadowBlur=18; ctx.fillStyle=jc;
+      ctx.beginPath();
+      ctx.moveTo(-26,0); ctx.quadraticCurveTo(-6,-15,14,-8);
+      ctx.lineTo(28,-16); ctx.lineTo(24,0); ctx.lineTo(28,16); ctx.lineTo(14,8);
+      ctx.quadraticCurveTo(-6,15,-26,0); ctx.fill();
+      ctx.shadowBlur=0; ctx.fillStyle="#0b0620";
+      ctx.beginPath(); ctx.arc(-15,-3,2.6,0,6.29); ctx.fill();
+      ctx.restore();
+    }
+  }
+  /* ripples */
+  ripples=ripples.filter(function(rp){ return rp.a>0.02; });
+  ripples.forEach(function(rp){
+    rp.r+=.0016; rp.a*=.965;
+    ctx.strokeStyle="rgba(46,230,255,"+rp.a+")"; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.ellipse(rp.x*W,rp.y*H,rp.r*W,rp.r*W*.32,0,0,6.29); ctx.stroke();
+  });
+  /* particles */
+  particles=particles.filter(function(pt){ return pt.life>0; });
+  particles.forEach(function(pt){
+    pt.x+=pt.vx/60; pt.y+=pt.vy/60; pt.vy+=.018; pt.life-=pt.decay;
+    ctx.globalAlpha=Math.max(0,pt.life);
+    ctx.fillStyle=pt.color;
+    ctx.beginPath(); ctx.arc(pt.x*W,pt.y*H,pt.r,0,6.29); ctx.fill();
+  });
+  ctx.globalAlpha=1;
+  /* sign */
+  ctx.fillStyle="rgba(10,5,34,.75)";
+  roundRect(10,10,150,26,8); ctx.fill();
+  ctx.strokeStyle="rgba(46,230,255,.5)"; ctx.lineWidth=1; ctx.stroke();
+  ctx.fillStyle="#2ee6ff"; ctx.font="700 12px ui-monospace, monospace"; ctx.textAlign="left";
+  ctx.fillText("DATALAKE-07 · COZY",20,27);
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+}
+
+/* ============================== MAIN LOOP ============================== */
+var lastFrame=0;
+function loop(now){
+  if(lastFrame && now-lastFrame>900){
+    /* tab was backgrounded / frames paused — shift deadlines so nothing expires unfairly */
+    var shift=now-lastFrame;
+    state.biteAt+=shift; state.biteDeadline+=shift; state.castStart+=shift;
+  }
+  lastFrame=now;
+  if(state.phase==="waiting" && now>=state.biteAt) startBite(now);
+  if(state.phase==="bite" && now>=state.biteDeadline) missedBite();
+  if(state.phase==="reeling"){
+    var dt=Math.min(50,now-state.lastTick)/1000;
+    state.lastTick=now;
+    var speed=RARITIES[state.fish.species.rarity].speed;
+    state.marker+=state.markerDir*speed*dt;
+    if(state.marker>=100){ state.marker=100; state.markerDir=-1; }
+    if(state.marker<=0){ state.marker=0; state.markerDir=1; }
+    markerEl.style.left=state.marker+"%";
+  }
+  drawScene(now);
+  requestAnimationFrame(loop);
+}
+
+/* ============================== INIT ============================== */
+resize();
+azulSay(pick(AZUL.start));
+renderAll(false);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
